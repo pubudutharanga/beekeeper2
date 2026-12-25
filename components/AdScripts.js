@@ -1,61 +1,70 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import Script from "next/script";
-import { POPUNDER_SRC, SOCIAL_BAR_SRC, installPopunderCapture } from "../lib/ads";
+import { useEffect } from "react";
+import { isAdDebugEnabled, loadAdScripts } from "../lib/ads";
 
-const INTERACTION_EVENTS = ["pointerdown", "scroll", "keydown", "touchstart"];
-const FALLBACK_DELAY_MS = 5000;
+const INTERACTION_EVENTS = ["pointerdown", "scroll", "keydown", "touchstart", "mousemove"];
+const FALLBACK_DELAY_MS = 1500;
 
 export default function AdScripts() {
-  const [shouldLoad, setShouldLoad] = useState(false);
-
   useEffect(() => {
-    installPopunderCapture();
+    const debug = isAdDebugEnabled();
+    const startMs = typeof performance !== "undefined" ? performance.now() : Date.now();
+    const log = debug
+      ? (msg, extra) => {
+          const now = typeof performance !== "undefined" ? performance.now() : Date.now();
+          const elapsed = Math.round(now - startMs);
+          if (extra !== undefined) {
+            console.info(`[tb2-ads +${elapsed}ms] ${msg}`, extra);
+          } else {
+            console.info(`[tb2-ads +${elapsed}ms] ${msg}`);
+          }
+        }
+      : () => {};
 
     let activated = false;
     const listeners = [];
+    let timer = null;
 
     const cleanup = () => {
-      for (const [evt, fn] of listeners) {
-        window.removeEventListener(evt, fn);
+      for (const [target, evt, fn] of listeners) {
+        target.removeEventListener(evt, fn);
       }
       listeners.length = 0;
-      window.clearTimeout(timer);
+      if (timer !== null) {
+        window.clearTimeout(timer);
+        timer = null;
+      }
     };
 
-    const activate = () => {
+    const activate = (reason) => {
       if (activated) return;
       activated = true;
       cleanup();
-      setShouldLoad(true);
+      log(`trigger fired (${reason})`);
+      loadAdScripts({ log });
     };
 
-    for (const evt of INTERACTION_EVENTS) {
-      window.addEventListener(evt, activate, { passive: true, once: true });
-      listeners.push([evt, activate]);
+    log("mounted (SSR HTML stayed ad-free)", { readyState: document.readyState });
+
+    if (document.readyState === "complete") {
+      timer = window.setTimeout(() => activate("readyState:complete"), 0);
+      return cleanup;
     }
 
-    const timer = window.setTimeout(activate, FALLBACK_DELAY_MS);
+    const onLoad = () => activate("window:load");
+    window.addEventListener("load", onLoad, { once: true });
+    listeners.push([window, "load", onLoad]);
+
+    for (const evt of INTERACTION_EVENTS) {
+      const handler = () => activate(`gesture:${evt}`);
+      window.addEventListener(evt, handler, { passive: true, once: true });
+      listeners.push([window, evt, handler]);
+    }
+
+    timer = window.setTimeout(() => activate(`timeout:${FALLBACK_DELAY_MS}ms`), FALLBACK_DELAY_MS);
     return cleanup;
   }, []);
 
-  if (!shouldLoad) return null;
-
-  return (
-    <>
-      <Script
-        id="tb2-popunder"
-        src={POPUNDER_SRC}
-        strategy="lazyOnload"
-        data-cfasync="false"
-      />
-      <Script
-        id="tb2-social-bar"
-        src={SOCIAL_BAR_SRC}
-        strategy="lazyOnload"
-        data-cfasync="false"
-      />
-    </>
-  );
+  return null;
 }

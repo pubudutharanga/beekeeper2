@@ -41,7 +41,7 @@ export default function Layout({ children }) {
           </nav>
         </header>
         <main>{children}</main>
-        <footer><p className="wrap">Unofficial fan site. Not affiliated with Amazon MGM Studios, Miramax or the cast. Ad-supported; uses cookies and session storage to limit ad frequency.</p></footer>
+        <footer><p className="wrap">Unofficial fan site. Not affiliated with Amazon MGM Studios, Miramax or the cast. Ad-supported; uses cookies and browser storage for ad delivery.</p></footer>
         <Ld data={{ "@context": "https://schema.org", "@type": "WebSite", name: "The Beekeeper 2 Fan Guide", url: SITE, inLanguage: "en-US" }} />
         <AdScripts />
       </body>
